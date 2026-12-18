@@ -19,8 +19,8 @@ Aplicación con fines educativos. Se usaron como referencia modelos reales de pl
 | Equipo en marcha | Gris oscuro (turbina, compresor, aeroenfriadores) |
 | Equipo detenido | Blanco |
 | Alarma prioridad 1 | Rojo, cuadrado con "1" |
-| Alarma prioridad 2 | Naranja, triángulo con "2" |
-| Alarma prioridad 3 | Amarillo, triángulo invertido con "3" |
+| Alarma prioridad 2 | Amarillo, triángulo con "2" |
+| Alarma prioridad 3 | Naranja, triángulo invertido con "3" |
 | Alarma sin reconocer | Titila hasta pulsar "Reconocer alarmas" |
 | Alarma normalizada sin reconocer | Queda en la lista hasta reconocerla |
 | Guía del modo instrucción | Recuadro punteado azul, solo en modo guiado |

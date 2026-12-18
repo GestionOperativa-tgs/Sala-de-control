@@ -7,7 +7,7 @@
 <meta name="claude:search" content="Simulador de sala de control con pantalla HMI en estilo ISA-101 para aprender a operar una planta compresora de gas. Fondo y proceso en grises, válvulas abiertas en gris y cerradas en blanco, y color solo en alarmas. El operador barre, presuriza, arranca el turbocompresor y toma carga, con lista de alarmas, reconocimiento e indicadores analógicos. Entrenador de operadores, simulador HMI, consola SCADA.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto+Condensed:wght@400;700&family=Roboto:wght@400;500;700&display=swap">
 <style>
-:root{color-scheme:light;--bg:#bdbdbd;--pan:#d4d4d4;--line:#8a8a8a;--ink:#1a1a1a;--dim:#4d4d4d;--btn:#e4e4e4;--p1:#d60000;--p2:#ff9a00;--p3:#ffe000;--guide:#1f5fbf;--bad:#c00000;--ok:#1a1a1a;--gas:#1a1a1a}
+:root{color-scheme:light;--bg:#bdbdbd;--pan:#d4d4d4;--line:#8a8a8a;--ink:#1a1a1a;--dim:#4d4d4d;--btn:#e4e4e4;--p1:#d60000;--p2:#ffe000;--p3:#ff9a00;--guide:#1f5fbf;--bad:#c00000;--ok:#1a1a1a;--gas:#1a1a1a}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:400 16px/1.4 Roboto,Arial,sans-serif;overflow-x:clip}
 button{font:500 15px/1.15 Roboto,Arial,sans-serif;color:var(--ink);cursor:pointer;min-height:44px;border:1px solid #7a7a7a;border-radius:2px;background:var(--btn);padding:6px 12px}
@@ -102,7 +102,7 @@ header button{background:#5e5e5e;color:#f2f2f2;border-color:#7d7d7d}header butto
 </div>
 <section class="box lg"><h2>Registro de eventos</h2><ul id="log" aria-live="polite"></ul></section></div>
 <section class="box how"><h2>Por qué la planta reacciona así</h2>
-<p><b>Pantalla ISA-101.</b> Fondo y proceso en grises. Las válvulas abiertas se ven en gris y las cerradas en blanco; los equipos en marcha, en gris oscuro. El color aparece solo con una alarma: rojo prioridad 1, naranja prioridad 2 y amarillo prioridad 3. Una alarma sin reconocer titila hasta que la reconocés.</p>
+<p><b>Pantalla ISA-101.</b> Fondo y proceso en grises. Las válvulas abiertas se ven en gris y las cerradas en blanco; los equipos en marcha, en gris oscuro. El color aparece solo con una alarma: rojo prioridad 1, amarillo prioridad 2 y naranja prioridad 3. Una alarma sin reconocer titila hasta que la reconocés.</p>
 <p><b>Barrido.</b> La cañería arranca con aire. Se abre el venteo y después la válvula de presurización, y se sostiene a unos 5 kg/cm². El diseño de planta apunta a 5 minutos por línea.</p>
 <p><b>Presurización.</b> Se va cerrando el venteo hasta quedar solo presurizando. En planta, 20 kg/cm² llevan unas 2 horas; acá está acelerado. Sin venteo, el aire atrapado calienta la cañería.</p>
 <p><b>Igualación.</b> Una válvula principal se abre con menos de 2 kg/cm² de diferencia. Si no, el golpe daña asientos, filtros y sellos.</p>
@@ -311,7 +311,7 @@ function snd(k){if(son&&ac)SN[k].forEach(a=>tone(...a))}
 /* ---------- gráfica 16 bits ---------- */
 /* ---------- HMI ISA-101 ---------- */
 const W=640,HH=360,cv=$('cv'),cx=cv.getContext('2d');
-const C={bg:'#d6d6d6',pipe:'#7a7a7a',empty:'#b3b3b3',eq:'#c4c4c4',edge:'#3a3a3a',txt:'#2a2a2a',val:'#000',open:'#8c8c8c',shut:'#ffffff',run:'#6e6e6e',p1:'#d60000',p2:'#ff9a00',p3:'#ffe000',guide:'#1f5fbf'};
+const C={bg:'#d6d6d6',pipe:'#7a7a7a',empty:'#b3b3b3',eq:'#c4c4c4',edge:'#3a3a3a',txt:'#2a2a2a',val:'#000',open:'#8c8c8c',shut:'#ffffff',run:'#6e6e6e',p1:'#d60000',p2:'#ffe000',p3:'#ff9a00',guide:'#1f5fbf'};
 const FT='"Roboto Condensed",Arial,sans-serif';let fz=7.5,blink=0;
 const bl=()=>Math.floor(clk*2)%2===0;
 function ln(pts,w,c,dash){cx.beginPath();cx.moveTo(pts[0][0],pts[0][1]);for(const p of pts.slice(1))cx.lineTo(p[0],p[1]);cx.lineWidth=w;cx.strokeStyle=c;cx.lineJoin='miter';cx.lineCap='square';cx.setLineDash(dash||[]);cx.stroke();cx.setLineDash([])}
