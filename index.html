@@ -1,0 +1,433 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sala de control</title>
+<meta name="claude:search" content="Simulador de sala de control con pantalla HMI en estilo ISA-101 para aprender a operar una planta compresora de gas. Fondo y proceso en grises, válvulas abiertas en gris y cerradas en blanco, y color solo en alarmas. El operador barre, presuriza, arranca el turbocompresor y toma carga, con lista de alarmas, reconocimiento e indicadores analógicos. Entrenador de operadores, simulador HMI, consola SCADA.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto+Condensed:wght@400;700&family=Roboto:wght@400;500;700&display=swap">
+<style>
+:root{color-scheme:light;--bg:#bdbdbd;--pan:#d4d4d4;--line:#8a8a8a;--ink:#1a1a1a;--dim:#4d4d4d;--btn:#e4e4e4;--p1:#d60000;--p2:#ff9a00;--p3:#ffe000;--guide:#1f5fbf;--bad:#c00000;--ok:#1a1a1a;--gas:#1a1a1a}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 16px/1.4 Roboto,Arial,sans-serif;overflow-x:clip}
+button{font:500 15px/1.15 Roboto,Arial,sans-serif;color:var(--ink);cursor:pointer;min-height:44px;border:1px solid #7a7a7a;border-radius:2px;background:var(--btn);padding:6px 12px}
+button:hover{background:#efefef}button:active{background:#c9c9c9}
+button:focus-visible{outline:3px solid var(--guide);outline-offset:1px}
+button:disabled{color:#8a8a8a;background:#d0d0d0;cursor:default}
+button.esd{border:2px solid var(--p1);color:var(--p1);font-weight:700;background:#f2f2f2}
+h1,h2,p,ol,ul{margin:0;padding:0}h2{font:700 15px/1.2 Roboto,Arial,sans-serif;color:var(--dim)}
+.wrap{max-width:1440px;margin:auto;padding:0 16px 40px}
+.box{background:var(--pan);border:1px solid var(--line);padding:12px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+header{background:#4a4a4a;color:#f2f2f2;margin-bottom:10px}
+header .wrap{display:flex;flex-wrap:wrap;align-items:center;gap:6px 22px;padding-top:8px;padding-bottom:8px}
+h1{font:700 22px/1.1 "Roboto Condensed",Arial,sans-serif;margin-right:auto}h1 small{display:block;font:400 14px/1.3 Roboto,Arial,sans-serif;color:#d0d0d0}
+.hud{display:flex;flex-wrap:wrap;gap:4px 18px;align-items:center;font-size:14px}.hud b{font:700 18px "Roboto Condensed",Arial,sans-serif;margin-left:4px}
+header button{background:#5e5e5e;color:#f2f2f2;border-color:#7d7d7d}header button:hover{background:#6a6a6a}
+#hp{display:inline-flex;gap:3px;vertical-align:middle;margin-left:4px}#hp i{width:14px;height:14px;border:1px solid #d0d0d0;background:#d0d0d0}#hp i.x{background:transparent}
+</style>
+<header><div class="wrap"><h1>Sala de control<small id="sub">Simulador de operación de planta compresora · Gestión Operativa</small></h1>
+<div class="hud"><span>Integridad<span id="hp" role="img" aria-label="Integridad de la planta"></span></span><span>Tiempo <b id="tm">0:00</b></span><span>Venteado <b id="vg">0</b> sm³</span>
+<button id="snd" aria-pressed="false">Sonido de alarmas: no</button><button id="rst">Cambiar planta o reiniciar</button></div></div></header>
+<div class="wrap">
+<style>
+.alb{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:stretch;margin-bottom:10px;background:#e8e8e8;border:1px solid var(--line);padding:6px}
+#al{list-style:none;font:400 15px/1.25 "Roboto Condensed",Arial,sans-serif;min-height:44px}
+#al li{display:grid;grid-template-columns:22px 56px minmax(0,1fr);gap:8px;align-items:center;padding:2px 4px}
+#al li .k{width:18px;height:18px;display:grid;place-items:center;font:700 12px Roboto,Arial,sans-serif;color:#000;border:1px solid #000}
+#al li.p1 .k{background:var(--p1);color:#fff}#al li.p2 .k{background:var(--p2)}#al li.p3 .k{background:var(--p3)}
+#al li.un{font-weight:700}#al li.un.bl .k{background:#fff;color:#000}#al li.rtn{color:#6a6a6a}#al li.rtn .k{background:#fff!important;color:#000}
+#al .none{display:block;color:#5a5a5a;padding:10px 4px}
+.alb .bt{display:grid;gap:6px;align-content:start}#ack{min-width:130px}#alc{font-size:13px;color:var(--dim);text-align:center}
+#msg{background:#f2f2f2;border:1px solid var(--line);border-left:6px solid var(--guide);padding:8px 12px;margin-bottom:10px;min-height:44px;font-size:16px}
+#msg:empty{display:none}@media(max-width:600px){.alb{grid-template-columns:1fr}#al li{grid-template-columns:22px 40px minmax(0,1fr)}}#msg.w{border-left-color:var(--p1)}
+</style>
+<div class="alb"><ul id="al" aria-live="polite"></ul><div class="bt"><button id="ack">Reconocer alarmas</button><span id="alc"></span></div></div>
+<p id="msg"></p>
+<style>
+.play{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:12px;align-items:start}
+.screen{position:relative;background:#d6d6d6;border:1px solid #6e6e6e}
+.sc{overflow-x:auto}#cv{display:block;width:100%;min-width:860px;aspect-ratio:16/9;touch-action:manipulation;cursor:pointer}
+#ov{position:absolute;inset:0;display:grid;place-items:center;background:#7a7a7acc;overflow:auto;padding:12px}
+#ov[hidden]{display:none}#ov>div{max-width:620px;text-align:left;display:grid;gap:12px;background:#ececec;border:1px solid #555;padding:20px 22px;box-shadow:0 6px 0 #0003}
+#ov strong{font:700 clamp(22px,3vw,32px)/1.1 "Roboto Condensed",Arial,sans-serif}
+#ov p{max-width:60ch;text-wrap:pretty}#ov .row{display:flex;flex-wrap:wrap;gap:8px}#ov .av{font-size:13px;color:var(--dim);border-top:1px solid #b5b5b5;padding-top:10px}
+#ov button.go{background:#5e5e5e;color:#fff;border-color:#3a3a3a}
+.side{display:grid;gap:12px}
+#steps{list-style:none;margin-top:8px;font-size:15px;line-height:1.2}#steps li[hidden]{display:none!important}#steps li{display:grid;grid-template-columns:20px 1fr;padding:3px 0;color:#6a6a6a}
+#steps li.ok{color:#1a1a1a}#steps li.now{color:#000;font-weight:700}
+#steps .i{width:11px;height:11px;margin-top:4px;border:1px solid #6a6a6a;background:#fff}#steps .ok .i{background:#6a6a6a}#steps .now .i{border:2px solid var(--guide)}
+@media(max-width:1080px){.play{grid-template-columns:minmax(0,1fr)}.side{grid-template-columns:repeat(auto-fit,minmax(280px,1fr))}}
+</style>
+<div class="play"><div class="col">
+<div class="screen"><div class="sc"><canvas id="cv" role="img" aria-label="Esquema de la planta compresora. Todas las válvulas están también como botones en el panel."></canvas></div>
+<div id="ov"><div></div></div></div>
+<style>
+.col{display:grid;gap:12px}
+#vs{columns:215px;column-gap:12px;margin-top:10px}#vs div{break-inside:avoid;padding-bottom:10px}
+#vs h3{font:700 13px/1 Roboto,Arial,sans-serif;margin:0 0 6px;color:var(--dim)}
+#vs button{display:grid;grid-template-columns:22px 1fr auto;gap:8px;align-items:center;width:100%;text-align:left;margin-bottom:5px;padding:4px 8px;font:400 15px/1.1 "Roboto Condensed",Arial,sans-serif}
+#vs small{display:block;font-size:13px;color:var(--dim)}
+#vs i{width:20px;height:12px;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 12'%3E%3Cpath d='M10 6 1 1v10z' fill='%23fff' stroke='%23222'/%3E%3Cpath d='M10 6 19 1v10z' fill='%23fff' stroke='%23222'/%3E%3C/svg%3E") no-repeat center/contain}#vs .op i{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 12'%3E%3Cpath d='M10 6 1 1v10z' fill='%238c8c8c' stroke='%23222'/%3E%3Cpath d='M10 6 19 1v10z' fill='%238c8c8c' stroke='%23222'/%3E%3C/svg%3E")}#vs .mv i{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 12'%3E%3Cpath d='M10 6 1 1v10z' fill='%238c8c8c' stroke='%23222'/%3E%3Cpath d='M10 6 19 1v10z' fill='%23fff' stroke='%23222'/%3E%3C/svg%3E")}
+#vs em{font-style:normal;font-size:14px;color:var(--dim)}#vs .hint,.tc .hint{outline:3px dashed var(--guide);outline-offset:-2px}
+#log{list-style:none;margin-top:8px;font:400 14px/1.25 "Roboto Condensed",Arial,sans-serif;max-height:380px;overflow:auto;background:#ececec;border:1px solid #a5a5a5}
+#log li{padding:4px 8px;border-bottom:1px solid #cdcdcd;display:grid;grid-template-columns:12px 1fr;gap:6px}#log li::before{content:"";width:9px;height:9px;margin-top:4px}
+#log .bad::before{background:var(--p1)}#log .al::before{background:var(--p2)}#log .ok::before{border:1px solid #444}
+.how{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px 26px;font-size:15px}.how h2{grid-column:1/-1}.how .aviso{grid-column:1/-1;border-top:1px solid #a5a5a5;padding-top:12px}.how p b{font-weight:700}
+@media(max-width:1080px){.col{display:contents}.side{order:1}.pv{order:2}.lg{order:3}.how{order:4}}
+</style>
+<section class="box pv"><h2>Panel de válvulas y equipos</h2><div id="vs"></div></section>
+</div><div class="col"><div class="side">
+<section class="box"><h2 id="sh">Secuencia de arranque</h2><ol id="steps"></ol></section>
+<style>
+.tc{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}.tc .r{background:#ececec;border:1px solid #a5a5a5;padding:4px 10px;font-size:13px;color:var(--dim)}.tc .r b{display:block;font:700 26px/1.05 "Roboto Condensed",Arial,sans-serif;color:#000}
+.tc .w{grid-column:1/-1}#tcs{font:500 15px Roboto,Arial,sans-serif;color:#000}.sp{display:grid;grid-template-columns:44px 1fr 44px;align-items:center;text-align:center;font-size:14px}.sp button{padding:0;font-size:20px}.sp b{font-size:17px}
+.an{display:grid;gap:9px;margin-top:8px}.an div{display:grid;grid-template-columns:96px minmax(0,1fr) 74px;gap:8px;align-items:center;font-size:13px}
+.an .t{position:relative;height:14px;background:#ececec;border:1px solid #8a8a8a}.an .n{position:absolute;top:0;bottom:0;background:#b9b9b9}
+.an .pt{position:absolute;top:-4px;width:0;height:0;border-left:6px solid transparent;border-right:6px solid transparent;border-top:9px solid #000;transform:translateX(-6px)}
+.an .pt.a1{border-top-color:var(--p1)}.an .pt.a2{border-top-color:var(--p2)}
+.an output{font:700 15px "Roboto Condensed",Arial,sans-serif;text-align:right}
+</style>
+<section class="box"><h2>Turbocompresor TC-6001</h2><div class="tc">
+<div class="r">NGP <b id="ngp">0.0%</b></div><div class="r">NPT <b id="npt">0.0%</b></div>
+<div class="r w" id="tcs">Detenido</div>
+<button id="on" class="go">Arrancar</button><button id="off">Parar</button>
+<div class="sp w"><button id="dn" aria-label="Bajar consigna de NPT">−</button><span>Consigna NPT <b id="sp">60</b>%</span><button id="up" aria-label="Subir consigna de NPT">+</button></div>
+<button id="esd" class="esd w">Parada de emergencia (ESD)</button></div></section>
+<section class="box"><h2>Indicadores</h2><div class="an" id="an"></div></section>
+</div>
+<section class="box lg"><h2>Registro de eventos</h2><ul id="log" aria-live="polite"></ul></section></div>
+<section class="box how"><h2>Por qué la planta reacciona así</h2>
+<p><b>Pantalla ISA-101.</b> Fondo y proceso en grises. Las válvulas abiertas se ven en gris y las cerradas en blanco; los equipos en marcha, en gris oscuro. El color aparece solo con una alarma: rojo prioridad 1, naranja prioridad 2 y amarillo prioridad 3. Una alarma sin reconocer titila hasta que la reconocés.</p>
+<p><b>Barrido.</b> La cañería arranca con aire. Se abre el venteo y después la válvula de presurización, y se sostiene a unos 5 kg/cm². El diseño de planta apunta a 5 minutos por línea.</p>
+<p><b>Presurización.</b> Se va cerrando el venteo hasta quedar solo presurizando. En planta, 20 kg/cm² llevan unas 2 horas; acá está acelerado. Sin venteo, el aire atrapado calienta la cañería.</p>
+<p><b>Igualación.</b> Una válvula principal se abre con menos de 2 kg/cm² de diferencia. Si no, el golpe daña asientos, filtros y sellos.</p>
+<p><b>Permisivos.</b> La entrada y la salida de planta no abren hasta que todo esté presurizado. El TC no arranca con la entrada o la salida de planta cerrada, con un venteo abierto o sin separadores habilitados. Tampoco con tramos sin barrer o presurizar.</p>
+<p><b>Anti-surge, reciclo y carga.</b> La ASV protege al compresor: empieza abierta y se cierra sola conforme hay caudal. El reciclo de planta ecualiza en el arranque, y la carga sube solo con el reciclo cerrado.</p>
+<p><b>Modelo didáctico.</b> Presiones y caudales en servicio siguen valores reales de operación. Tiempos, umbrales de daño, volúmenes venteados y tags VT son propios del juego.</p>
+<p class="aviso"><b>Aviso.</b> Aplicación con fines educativos. Se usaron como referencia modelos reales de plantas compresoras para garantizar el rigor técnico del desarrollo. No está conectada a ningún sistema de operación, no muestra datos en tiempo real y no reemplaza los procedimientos, la capacitación ni las habilitaciones de planta.</p></section>
+</div>
+<script>
+{
+const $=i=>document.getElementById(i),clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+/* ---------- nodos y válvulas ---------- */
+const N=['IN','OUT','A','F1','F2','B','TS','TD','D'],ix=Object.fromEntries(N.map((n,i)=>[n,i]));
+const CAP=[90,90,10,6,6,10,6,6,14],MIX=[500,500,300,200,200,300,200,200,320],KV=34,NA=0;
+// id: [de,a,K,segundos,principal?,unidireccional?,x,y,vertical,labelDx,labelDy,servicio,grupo]
+const V={
+'V-12001':['IN','OUT',150,5,0,0,290,318,0,0,17,'By-pass de planta','Planta'],
+'V-15001':['IN','A',118,2,1,0,118,284,1,-24,0,'Succión principal','Planta'],
+'V-15002':['IN','A',3,1,0,0,144,284,1,0,27,'Presuriza succión','Planta'],
+'V-15301':['D','OUT',118,2,1,1,470,284,1,24,0,'Descarga principal','Planta'],
+'V-15302':['D','OUT',3,1,0,1,444,284,1,0,27,'Iguala descarga','Planta'],
+'PCV-5401':['D','A',6,3,0,1,370,222,0,0,12,'Reciclo largo de planta','Planta'],
+'V-5006':['A','F1',118,2,1,0,141,104,0,0,12,'Entrada FS-5101','Filtros'],
+'V-5009':['A','F1',1.5,1,0,0,141,86,0,0,-11,'Presuriza FS-5101','Filtros'],
+'V-5024':['F1','B',118,2,1,0,234,104,0,0,12,'Salida FS-5101','Filtros'],
+'V-5007':['A','F2',118,2,1,0,141,166,0,0,12,'Entrada FS-5102','Filtros'],
+'V-5010':['A','F2',1.5,1,0,0,141,148,0,0,-11,'Presuriza FS-5102','Filtros'],
+'V-5025':['F2','B',118,2,1,0,234,166,0,0,12,'Salida FS-5102','Filtros'],
+'V-6019':['B','TS',118,2,1,0,300,104,0,0,-13,'Succión del TC','Compresor'],
+'V-6003':['B','TS',3,1,0,0,300,122,0,0,11,'Barrido y presurización TC','Compresor'],
+'V-6211':['TD','D',118,2,1,1,437,104,0,2,-13,'Descarga del TC','Compresor'],
+'ASV-6401':['TD','TS',8,1,0,1,366,152,0,0,-12,'Anti-surge automática','Compresor'],
+'V-5403':['B','D',3,1,0,1,366,184,0,0,12,'By-pass de máquina','Compresor'],
+'VT-SUC':['A',0,KV,2,0,0,118,84,1,-19,0,'Venteo colector succión','Venteos'],
+'VT-FIL':['B',0,22,2,0,0,268,84,1,-19,0,'Venteo salida de separadores','Venteos'],
+'VT-TC':['TD',0,22,2,0,0,418,84,1,17,-8,'Venteo turbocompresor','Venteos'],
+'VT-DES':['D',0,22,2,0,0,612,84,1,-19,0,'Venteo colector descarga','Venteos']};
+const PM_T=[['PM 1001',164,71.6,'PT Tratayén',250],['PM 1002',365,65.5,'Loop NBA II',276],['PM 1090',40,89.1,'PAE',302]];
+const IDS=Object.keys(V);
+const PLANTS={
+tra:{name:'PC Tratayén',pm:PM_T,fan:4,fmin:3,fe:.143,q:569,pref:60,k:9.77,far:47,amb:25,tin:24.9,t0:22,p0:45,qm:1057,h0:.42,ex:.2535,sp:60,ng:62.5,pmin:70,pahh:90,dpk:.014/587**2,best:'planta-best',out:'PM 1005',to:'a GPM ►',tags:{},
+ txt:'La planta vuelve de mantenimiento: está aislada, sin presión y llena de aire. El GPM pasa por el by-pass. Tu turno: habilitar las tres entradas, barrer, presurizar, arrancar el turbocompresor, cerrar el by-pass y tomar carga.'},
+sal:{name:'PC Salliqueló',pm:[],fan:2,fmin:2,fe:.1,q:546,pref:54.5,k:13.65,far:48.3,amb:18,tin:16,t0:18,p0:53.5,qm:870,h0:.3,ex:.26,sp:60.8,ng:58.6,pmin:60,pahh:75,dpk:.015/533**2,best:'planta-best-sal',out:'PM 1003',to:'a PC Saturno ►',
+ tags:{'V-12001':'V-52001','V-15001':'V-55001','V-15002':'V-55002','V-15301':'V-55301','V-15302':'V-55302','V-5006':'V-5009','V-5009':'V-5006','V-5024':'V-5027','V-5007':'V-5010','V-5010':'V-5010-2','V-5025':'V-5028','V-6019':'V-6022','V-6211':'V-6216','V-5403':'V-5130','FS-5101':'FS-5102','FS-5102':'FS-5101'},
+ txt:'Final del GPM: acá el gas llega por una sola línea y sale hacia PC Saturno. La planta vuelve de mantenimiento, aislada y llena de aire, con el gas pasando por el by-pass. Son dos aeroenfriadores y otros tags: leé bien antes de tocar.'}};
+let pl='tra',PL=PLANTS.tra,PM=PM_T,FAN=[];
+const TAGS=/V-\d{4,5}|FS-510\d/g,tr=t=>t.replace(TAGS,x=>PL.tags[x]||x),fy=k=>PL.fan===4?108+k*23:120+k*44;
+const SEC={SUC:{n:['A'],v:'VT-SUC',m:'A',src:'IN',x:58,y:212,t:'Colector de succión'},FIL:{n:['F1','F2','B'],v:'VT-FIL',m:'B',src:'IN',x:186,y:208,t:'Separadores'},TC:{n:['TS','TD'],v:'VT-TC',m:'TD',src:'IN',x:366,y:209,t:'Turbocompresor'},DES:{n:['D'],v:'VT-DES',m:'D',src:'IN',x:506,y:209,t:'Descarga'}};
+const swept=k=>SEC[k].n.every(pure),full=k=>swept(k)&&!S.t[SEC[k].v]&&SEC[k].n.every(n=>p(n)>45&&Math.abs(p(SEC[k].src)-p(n))<1.2);
+const filt=()=>(S.v['V-5006']>.9&&S.v['V-5024']>.9)||(S.v['V-5007']>.9&&S.v['V-5025']>.9);
+const ready=k=>swept(k)&&!S.t[SEC[k].v]&&SEC[k].n.every(n=>p(n)>45);
+const STEPS=[
+['Habilitar las tres entradas',{'PM 1001':1,'PM 1002':1,'PM 1090':1},s=>s.pm.every(x=>x)&&p('IN')>57,'Abrí PM 1001, 1002 y 1090: la suma de las tres es el gas de entrada a la planta.'],
+['Barrer el colector de succión',{'VT-SUC':1,'V-15002':1},s=>swept('SUC'),'Hay aire adentro. Abrí VT-SUC, el primer venteo, y recién ahí V-15002. Se barre hasta los separadores, a unos 5 kg/cm² durante 5 minutos de planta.'],
+['Presurizar el colector de succión',{'VT-SUC':0,'V-15002':1},s=>full('SUC'),'Colector barrido. Andá cerrando VT-SUC: primero a 50%, después del todo, hasta que V-15002 quede solo presurizando.'],
+['Barrer los separadores',{'VT-FIL':1,'V-5024':1,'V-5025':1,'V-5009':1,'V-5010':1},s=>swept('FIL'),'Ahora los separadores: abrí VT-FIL y las salidas V-5024 y V-5025. Después dales gas por las válvulas chicas, V-5009 y V-5010.'],
+['Presurizar los separadores',{'VT-FIL':0,'V-5009':1,'V-5010':1},s=>full('FIL'),'Separadores barridos. Andá cerrando VT-FIL hasta que queden solo presurizando.'],
+['Barrer el colector de descarga',{'VT-DES':1,'V-5403':1},s=>swept('DES'),'Mismo criterio en la descarga: primero VT-DES, después V-5403.'],
+['Presurizar el colector de descarga',{'VT-DES':0,'V-5403':1},s=>full('DES'),'Descarga barrida. Andá cerrando VT-DES y dejá que V-5403 la presurice.'],
+['Abrir el reciclo de planta',{'PCV-5401':1},s=>s.v['PCV-5401']>.9&&s.done[6],'Succión, separadores y descarga presurizados. Abrí PCV-5401: el reciclo ecualiza los dos colectores.'],
+['Habilitar los separadores',{'V-5006':1,'V-5007':1},s=>s.v['V-5006']>.9&&s.v['V-5007']>.9&&s.done[4],'Con la presión igualada, abrí las entradas principales V-5006 y V-5007.'],
+['Barrer el turbocompresor',{'VT-TC':1,'V-6003':1},s=>swept('TC'),'Queda la carcasa: abrí VT-TC y barré por V-6003.'],
+['Presurizar el turbocompresor',{'VT-TC':0,'V-6003':1},s=>full('TC'),'TC barrido. Andá cerrando VT-TC y esperá que llegue a presión de línea.'],
+['Abrir entrada y salida de planta',{'V-15001':1,'V-15301':1},s=>s.v['V-15001']>.9&&s.v['V-15301']>.9,'Toda la planta está presurizada. Con menos de 2 kg/cm² de diferencia, abrí V-15001 y V-15301.'],
+['Abrir entrada y salida del TC',{'V-6019':1,'V-6211':1},s=>s.v['V-6019']>.9&&s.v['V-6211']>.9,'Abrí la succión y la descarga de la máquina: V-6019 y V-6211.'],
+['Arrancar el TC y encender aeros',{'FF-5201':1,'FF-5202':1,'FF-5203':1,'FF-5204':1},s=>s.npt>40&&fans()>=PL.fmin,'Permisivos listos. Dale Arrancar y encendé los aeroenfriadores. La ASV-6401 se cierra sola conforme la máquina mueva caudal.'],
+['Cerrar el reciclo de planta',{'PCV-5401':0},s=>s.npt>40&&s.v['ASV-6401']<.05&&s.v['PCV-5401']<.05,'Máquina en velocidad mínima y moviendo caudal. Cerrá PCV-5401.'],
+['Cerrar el by-pass de planta',{'V-12001':0},s=>s.npt>40&&s.v['V-12001']<.02,'Cerrá V-12001: desde ahora todo el gas pasa por la máquina.'],
+['Aumentar la carga del TC',{up:1},s=>s.won,'Última maniobra: subí la consigna de NPT con el botón + hasta la carga de servicio y mantené la planta estable.']];
+const fresh=m=>{const o={mode:m||'guia',run:0,over:0,won:0,free:0,time:0,hp:3,vent:0,hold:0,P:[PL.p0,PL.p0,0,0,0,0,0,0,0],Y:[1,1,0,0,0,0,0,0,0],T:[PL.tin,PL.tin,...Array(7).fill(PL.t0)],t:{},v:{},pl,pm:PM.map(()=>0),fan:FAN.map(()=>0),fp:FAN.map(()=>0),st:'off',sc:0,ngp:0,npt:0,sp:PL.sp-15,qc:0,bt:{},ok:{},fl:{},asm:0,dz:{},done:PM.length?[]:[1],dirt:[0,0],clean:[0,0],surge:0,low:0,log:[],ev:30,evn:0,q:{},msg:'',mt:0,esds:0,pmb:0};
+for(const i of IDS)o.t[i]=o.v[i]=i==='V-12001'||i==='ASV-6401'?1:0;return o};
+let S,blast=0,shake=0,clk=0,hov=null;
+const p=n=>S.P[ix[n]],pure=n=>(S.bt[n]||0)>=1,fans=()=>S.fan.reduce((a,b)=>a+b,0),running=()=>S.st==='run'||S.st==='start';
+const fmt=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0');
+function log(m,c=''){S.log.unshift([fmt(S.time),tr(m),c]);S.log.length=Math.min(S.log.length,40);drawLog()}
+function say(m,s=6){S.msg=tr(m);S.mt=s}
+function hurt(n,why,fix){S.hp=Math.max(0,S.hp-n);shake=14;snd('hit');log(why,'bad');say(why,8);if(!S.hp)end('Daño mecánico',why,fix)}
+function end(t,why,fix){S.over=1;S.st='off';snd('boom');show('Planta fuera de servicio',t+'. '+why,fix,'var(--bad)')}
+/* ---------- maniobras ---------- */
+function dp(i){const d=V[i],a=p(d[0]),b=d[1]?p(d[1]):0;return a-b}
+function toggle(i){
+ if(!S.run||S.over)return;let k=PM.findIndex(x=>x[0]===i);
+ if(k>=0){if(S.pmb>0&&S.pmb0===k&&!S.pm[k])return say('Esa entrada está cerrada aguas arriba. Cuidá el caudal del TC hasta que vuelva.');S.pm[k]^=1;log(i+(S.pm[k]?' habilitada':' cerrada'));snd('click');return ui()}
+ k=FAN.indexOf(i);if(k>=0){S.fan[k]^=1;log(i+(S.fan[k]?' en marcha':' detenido'));snd('click');return ui()}
+ if(i==='ASV-6401'){S.asm^=1;snd('click');log(S.asm?'ASV-6401 en manual, cerrada: sin protección anti-surge':'ASV-6401 en automático',S.asm?'al':'');say(S.asm?'Sacaste la ASV-6401 de automático. Si falta caudal, nada protege al compresor.':'ASV-6401 en automático: abre si falta caudal y cierra cuando sobra.');return ui()}
+ if((i==='V-15001'||i==='V-15301')&&!S.t[i]&&Math.abs(dp(i))<=2){const f=Object.keys(SEC).filter(k=>!ready(k)).map(k=>SEC[k].t.toLowerCase());if(f.length){snd('bad');log(i+' bloqueada: planta sin presurizar','al');return say(i+' no abre hasta completar la presurización de la planta. Falta: '+f.join(', ')+'.',8)}}
+ const d=V[i],vt=!d[1],o=S.t[i]=vt?(S.t[i]===1?.5:S.t[i]?0:1):S.t[i]?0:1;snd('click');log(o===.5?i+' a 50%':(o?'Abre ':'Cierra ')+i);
+ if(o&&d[4]){const x=Math.abs(dp(i));if(x>2)hurt(x>20?2:1,`${i} abierta con ${x.toFixed(1)} kg/cm² de diferencia: golpe de presión.`,'Presurizá primero por el by-pass chico y abrí la principal con menos de 2 kg/cm² de diferencia.')}
+ if(o===1&&vt&&p(d[0])>20)say('Estás venteando gas a presión. Es emisión y pérdida: cerralo salvo emergencia.');
+ if(!o&&i==='V-12001'&&!running()&&S.v['V-15301']<.5)say('Cerraste el by-pass con la planta fuera de servicio: cortás el transporte.');
+ ui()}
+function start(){
+ if(!S.run||S.over||S.st!=='off')return;const f=[];
+ if(!['A','B','TS','TD','D'].every(pure))f.push('hay tramos sin barrer');
+ if(S.v['V-15001']<.9)f.push('entrada de planta V-15001 cerrada');if(S.v['V-15301']<.9)f.push('salida de planta V-15301 cerrada');if(!filt())f.push('ningún separador habilitado');
+ if(p('TS')<50||p('D')<50)f.push('falta presurizar');
+ if(S.v['V-6019']<.9||S.v['V-6211']<.9)f.push('V-6019 o V-6211 cerradas');
+ if(['VT-SUC','VT-FIL','VT-TC','VT-DES'].some(i=>S.t[i]))f.push('hay un venteo abierto');
+ if(f.length){snd('bad');log('Arranque bloqueado: '+f.join(', '),'al');return say('El panel no da permiso: '+f.join(', ')+'.',8)}
+ if(!S.t['PCV-5401'])log('Arranque con el reciclo de planta cerrado: sin ecualizar','al');if(S.asm)log('Arranque con la ASV-6401 en manual: riesgo de surge','al');
+ S.st='start';S.sc=0;S.sp=PL.sp-15;snd('on');log('Secuencia de arranque TC-6001')}
+function trip(w){if(!running())return;S.st='stop';snd('bad');log('Disparo del TC: '+w,'bad');say('Disparó la máquina: '+w+'. Corregí la causa y volvé a arrancar.',9)}
+function esd(){if(!S.run||S.over)return;S.esds++;trip('ESD');S.msg='';for(const i of['V-15001','V-15002','V-15301','V-15302','PCV-5401'])S.t[i]=0;S.t['V-12001']=1;for(const i of['VT-SUC','VT-FIL','VT-TC','VT-DES'])S.t[i]=1;snd('bad');log('ESD: planta aislada, venteando y con by-pass abierto','bad');say('ESD. Planta aislada y venteando. El GPM sigue por el by-pass.',7);ui()}
+/* ---------- modelo ---------- */
+function solve(M,b){const n=b.length;for(let i=0;i<n;i++){const d=M[i][i];for(let r=i+1;r<n;r++){const f=M[r][i]/d;if(f){for(let c=i;c<n;c++)M[r][c]-=f*M[i][c];b[r]-=f*b[i]}}}for(let i=n-1;i>=0;i--){for(let c=i+1;c<n;c++)b[i]-=M[i][c]*b[c];b[i]/=M[i][i]}return b}
+function step(dt){
+ S.time+=dt;if(S.mt>0)S.mt-=dt;
+ for(const i of IDS){const r=dt/V[i][3];S.v[i]+=clamp(S.t[i]-S.v[i],-r,r)}
+ // anti-surge automática: abre con poco caudal, cierra conforme la máquina lo mueve
+ {const qs=.3*PL.qm*Math.max(.6,S.npt/60);S.t['ASV-6401']=S.asm?0:running()||S.npt>15?(S.npt<30?1:clamp((1.6*qs-S.qc)/(.4*qs),0,1)):1}
+ // turbina
+ if(S.st==='start'){S.sc+=dt;const c=S.sc;S.ngp=c<3?c/3*22:c<6?22:c<11?22+(c-6)/5*44:66+clamp((c-11)/6,0,1)*(PL.ng-36);S.npt=c<9?0:clamp((c-9)/8,0,1)*S.sp;if(c>=17){S.st='run';log('TC-6001 en velocidad','ok')}}
+ else if(S.st==='run'){S.npt+=clamp(S.sp-S.npt,-3*dt,3*dt);S.ngp+=(PL.ng+S.npt/2-S.ngp)*dt}
+ else{S.npt=Math.max(0,S.npt-9*dt);S.ngp=Math.max(0,S.ngp-11*dt);if(S.st==='stop'&&S.npt===0&&S.ngp===0){S.st='off';log('TC-6001 detenido')}}
+ S.fan.forEach((f,i)=>S.fp[i]+=f*dt*9);
+ const n=9,P=S.P,M=N.map((_,i)=>N.map((_,j)=>i===j?CAP[i]/dt:0)),b=P.map((x,i)=>x*CAP[i]/dt),L=[];
+ const link=(i,j,K,one,id)=>{if(K<=0)return;const a=P[i]+1,c=P[j]+1;if(one&&c>a)return;const g=K*(a+c)/Math.sqrt(Math.max(4,Math.abs(a*a-c*c)));M[i][i]+=g;M[j][j]+=g;M[i][j]-=g;M[j][i]-=g;L.push([i,j,g,id])};
+ const VL=[];
+ for(const i of IDS){const d=V[i],o=S.v[i];if(o<=0)continue;let K=d[2]*o;if(i==='V-5006'||i==='V-5009')K/=Math.sqrt(1+S.dirt[0]*.1);if(i==='V-5007'||i==='V-5010')K/=Math.sqrt(1+S.dirt[1]*.1);
+  if(d[1])link(ix[d[0]],ix[d[1]],K,d[5],i);else{M[ix[d[0]]][ix[d[0]]]+=K;VL.push([ix[d[0]],K,i])}}
+ const spin=S.npt>15;if(!spin)link(6,7,60,0,'tc');
+ const fr=clamp((PL.pref-P[0])/1.7,0,1.3);S.qi=PM.length?PM.map((x,i)=>S.pm[i]?x[1]*fr:0):[PL.q*fr*(S.pmb>0?.7:1)];const qin=S.qi.reduce((a,b)=>a+b,0);b[0]+=qin;
+ const qd=PL.k*Math.sqrt(Math.max(0,P[1]**2-PL.far**2));b[1]-=qd;S.qd=qd;S.qin=qin;
+ const nn=S.npt/60,r=(P[7]+1)/(P[6]+1),H=PL.h0*nn*nn;let qt=0;
+ if(spin){const x=1-(r-1)/H;qt=x>0?PL.qm*nn*Math.sqrt(x):0}
+ S.qc+=(qt-S.qc)*Math.min(1,dt/.4);if(!spin)S.qc=0;b[6]-=S.qc;b[7]+=S.qc;S.r=r;
+ const Pn=solve(M,b).map(x=>Math.max(0,x));
+ // composición y temperatura
+ const iy=Array(n).fill(0),it=Array(n).fill(0),iq=Array(n).fill(0),add=(j,q,y,t)=>{iq[j]+=q;iy[j]+=q*y;it[j]+=q*t};
+ S.q={};add(0,qin,1,PL.tin);
+ const eff=1-(1-PL.fe)**fans(),cool=t=>PL.amb+(t-PL.amb)*(1-eff);
+ for(const[i,j,g,id]of L){const q=g*(Pn[i]-Pn[j]);S.q[id]=q;const[a,c,m]=q>=0?[i,j,q]:[j,i,-q];add(c,m,S.Y[a],c===8&&a===7?cool(S.T[a]):S.T[a])}
+ if(S.qc>0)add(7,S.qc,S.Y[6],(S.T[6]+273.15)*Math.max(1,r)**PL.ex-273.15+3*nn*clamp(1.15-r,0,.15)/.15);
+ for(const[i,K,id]of VL){const q=K*Pn[i];S.q[id]=q;S.vent+=q*dt/3.6*S.Y[i]}
+ for(let j=0;j<n;j++){const m=CAP[j]*(P[j]+1)+MIX[j],t=iq[j]*dt;S.Y[j]=(m*S.Y[j]+iy[j]*dt)/(m+t);const mt=CAP[j]*(P[j]+1)+60;S.T[j]=(mt*S.T[j]+it[j]*dt)/(mt+t);if(iq[j]<5)S.T[j]+=(PL.t0-S.T[j])*dt*.01}
+ S.P=Pn;
+ S.dpf=[0,1].map(k=>PL.dpk*(S.q[k?'V-5025':'V-5024']||0)**2*(1+S.dirt[k]));
+ // barrido: 5 min de planta (13 s de juego) con venteo abierto y paso de gas
+ const Q=i=>S.q[i]||0,vf=Q('VT-FIL')>5,fl={A:Math.max(Q('VT-SUC'),vf?Q('V-5006')+Q('V-5007')+Q('V-5009')+Q('V-5010'):0),F1:vf?Q('V-5024'):0,F2:vf?Q('V-5025'):0,B:Q('VT-FIL'),TS:Q('VT-TC'),TD:Q('VT-TC'),D:Q('VT-DES')};
+ for(const k in SEC){const c=SEC[k],pv=Pn[ix[c.m]];for(const m of c.n){const j=ix[m];if(fl[m]>5&&!pure(m)&&Pn[j]>1.5&&(Pn[j]<12||S.Y[j]>=.9)){S.bt[m]=Math.min(1,(S.bt[m]||0)+dt/11);if(S.bt[m]>=1)S.Y[j]=Math.max(S.Y[j],.96)}}
+  if(!S.ok[k]&&swept(k)&&!S.fl['b'+k]){S.fl['b'+k]=1;log(c.t+': barrido completo','ok')}
+  if(!S.ok[k]&&full(k)){S.ok[k]=1;S.fl[k]=5;snd('ok');log(`${c.t}: presurización exitosa a ${pv.toFixed(1)} kg/cm². En planta, a 2 h cada 20 kg/cm², serían unas ${(pv/10).toFixed(1)} h`,'ok')}
+  if(S.ok[k]&&pv<20)S.ok[k]=0;if(S.fl[k]>0)S.fl[k]-=dt}
+ // aire atrapado: calentamiento de la cañería
+ for(let j=2;j<n;j++){const bad=Pn[j]>12&&S.Y[j]<.9,k=N[j];S.dz[k]=clamp((S.dz[k]||0)+(bad?dt/6*(.6+Pn[j]/60):-dt/3),0,1);if(bad&&S.dz[k]<.1&&S.mt<=0){say('¡La cañería se está calentando! Presurizás sin barrer. Cerrá el ingreso y abrí el venteo, o dale ESD.',4);log('Calentamiento en '+NAM[k]+': aire atrapado bajo presión','bad');snd('bad')}
+  if(S.dz[k]>=1){blast=1;bx=k;shake=40;return end('Explosión',`Presurizaste ${NAM[k]} con aire adentro y la cañería se recalentó.`,'Primero abrí el venteo y después la válvula de presurización. Barré 5 minutos a unos 5 kg/cm² y recién ahí andá cerrando el venteo hasta quedar solo presurizando.')}}
+ // protecciones
+ if(S.npt>35&&S.qc<.3*PL.qm*nn){S.surge+=dt;shake=Math.max(shake,4);if(S.surge>.6&&S.surge-dt<=.6){log('Compresor en surge','bad');say('¡Surge! Falta caudal. Pasá ASV-6401 a automático o abrí el reciclo ya.',5);snd('bad')}if(S.surge>5){S.surge=0;hurt(1,'El compresor trabajó en surge: cojinetes y sellos golpeados.','Dejá la ASV-6401 en automático y arrancá con el reciclo de planta abierto.')}}else S.surge=Math.max(0,S.surge-dt*2);
+ if(S.over)return;
+ if(S.st==='run'||S.npt>35){if(Pn[6]<45)trip('baja presión de succión');if(Pn[7]>PL.pahh)trip('alta presión de descarga');if(S.T[8]>60||S.T[7]>75)trip('alta temperatura de descarga, el gas recircula sin salir')}
+ if(Pn[1]<49&&S.done[0]){S.low+=dt;if(S.low>.5&&S.low-dt<=.5)log('Baja presión hacia el GPM','al');if(S.low>12){S.low=0;hurt(1,'Cortaste el transporte al GPM demasiado tiempo.','Mantené el by-pass V-12001 abierto hasta que el compresor esté en carga.')}}else S.low=0;
+ if(S.over)return;
+ // progreso
+ STEPS.forEach((s,i)=>{if(!S.done[i]&&(i<14||S.done[13])&&s[2](S)){S.done[i]=1;log('Completado: '+s[0].toLowerCase(),'ok');snd('ok')}});
+ const good=S.st==='run'&&S.v['V-12001']<.02&&S.v['PCV-5401']<.05&&S.npt>PL.sp-1&&!S.asm&&Pn[1]>PL.pmin&&S.T[8]<44&&S.surge===0;
+ if(!S.won){S.hold=good?S.hold+dt:0;if(S.hold>8){S.won=1;S.done[16]=1;win()}}
+ if(S.free)events(dt)}
+const NAM={A:'el colector de succión',F1:'el filtro FS-5101',F2:'el filtro FS-5102',B:'la salida de filtros',TS:'la carcasa del TC',TD:'la descarga del TC',D:'el colector de descarga'};let bx='A';
+function events(dt){
+ for(const k of[0,1]){const iso=!S.t[k?'V-5007':'V-5006']&&!S.t[k?'V-5010':'V-5009'],b=S.dpf[k];if(!iso)S.dirt[k]+=dt*.8*clamp((S.q[k?'V-5025':'V-5024']||0)/587,0,1);else if(S.dirt[k]>3){S.clean[k]+=dt;if(S.clean[k]>8){S.dirt[k]=0;S.clean[k]=0;log(`Elementos nuevos en FS-510${k+1}`,'ok');S.evn++}}
+  if(b>.3&&!(S.da&&S.da[k])){(S.da||(S.da=[0,0]))[k]=1;log(`FS-510${k+1} saturado: alto diferencial`,'al');say(`Alto diferencial en FS-510${k+1}. Poné el otro filtro en servicio y aislá este para cambiar elementos.`,9);snd('bad')}if(b<.1&&S.da)S.da[k]=0;
+  if(b>.8){S.dirt[k]=5;hurt(1,`Colapsaron los elementos de FS-510${k+1} por alto diferencial.`,'Cambiá de filtro cuando el diferencial pase 0.3 kg/cm².')}}
+ if(S.pmb>0){S.pmb-=dt;if(S.pmb<=0){if(PM.length)S.pm[S.pmb0]=1;log(PM.length?PM[S.pmb0][0]+' repuesta':'Se recuperó la llegada de gas del GPM','ok');S.evn++}}
+ S.ev-=dt;if(S.ev<0){S.ev=38;if(Math.random()<.5){const k=S.fan.indexOf(1);if(k>=0){S.fan[k]=0;log(FAN[k]+' disparó por vibración','al');say(FAN[k]+' salió de servicio. Mirá la temperatura de descarga y reponelo.');snd('bad')}}
+  else if(S.pmb<=0){S.pmb=22;S.pmb0=0;if(PM.length)S.pm[0]=0;log(PM.length?'PM 1001 cerró aguas arriba':'Baja la llegada de gas del GPM','al');say((PM.length?'Perdimos PM 1001':'Cayó la llegada del GPM')+': entra menos gas. Bajá la carga con el botón − antes de que la ASV-6401 tenga que abrir para proteger la máquina.',9);snd('bad')}}}
+/* ---------- pantallas ---------- */
+let ovt=0;
+function show(t,a,b,c,btn){const d=$('ov').firstElementChild;d.replaceChildren();const e=(g,x,k)=>{const n=document.createElement(g);n.textContent=x;if(k)n.className=k;return n};const s=e('strong',t);s.style.color=c;d.append(s,e('p',tr(a)));if(b)d.append(e('p',tr(b)));const r=e('div','','row');(btn||[['Volver a intentar',()=>begin(S.mode),'go'],['Cambiar modo',intro]]).forEach(([x,f,k])=>{const q=e('button',x,k);q.onclick=f;r.append(q)});d.append(r);clearTimeout(ovt);ovt=setTimeout(()=>$('ov').hidden=false,blast?1500:0)}
+const other=()=>pl==='tra'?'sal':'tra';
+function intro(){S=fresh();blast=0;ui();drawLog();show(PL.name,PL.txt,'Operá las válvulas desde el esquema o desde el panel. La planta tolera tres daños; tenés la ESD para emergencias.','var(--gas)',[['Modo guiado',()=>begin('guia'),'go'],['Modo examen, sin ayuda',()=>begin('examen')],['Ir a '+PLANTS[other()].name,()=>{setPlant(other());intro()}]]);const v=document.createElement('p');v.className='av';v.textContent='Aplicación con fines educativos, basada en modelos reales de plantas compresoras. No reemplaza los procedimientos de planta.';$('ov').firstElementChild.append(v)}
+function begin(m){clearTimeout(ovt);S=fresh(m);S.run=1;blast=0;shake=0;$('ov').hidden=true;log('Toma de turno. Planta aislada y con aire');ui()}
+function win(){S.run=0;snd('win');const ex=S.vent>6000?1:0,st=clamp(3-(3-S.hp)-ex-(S.esds?1:0),1,3);let best=0;try{best=+localStorage.getItem(PL.best)||0;if(!best||S.time<best)localStorage.setItem(PL.best,best=S.time)}catch{}
+ show('Planta en servicio',`${'★'.repeat(st)}${'☆'.repeat(3-st)}  Planta en carga en ${fmt(S.time)}, descarga a ${p('OUT').toFixed(1)} kg/cm² y ${S.qd.toFixed(0)} Msm³/h ${PM.length?'hacia el GPM':'hacia PC Saturno'}.${best?' Mejor tiempo: '+fmt(best)+'.':''}`,`Gas venteado: ${S.vent.toFixed(0)} sm³${ex?', más de lo necesario para barrer':''}. Daños: ${3-S.hp}. El reloj está acelerado: en planta, cada 20 kg/cm² de presurización lleva unas 2 horas. Podés seguir de turno con fallas: filtros que se saturan, aeros que disparan y caídas en el gas de entrada.`,'var(--ok)',[['Seguir de turno',()=>{S.run=1;S.free=1;$('ov').hidden=true;log('Turno con fallas')},'go'],['Ir a '+PLANTS[other()].name,()=>{setPlant(other());intro()}],['Jugar de nuevo',intro]])}
+/* ---------- panel ---------- */
+let bt={},li=[];
+function setPlant(k){pl=k;PL=PLANTS[k];PM=PL.pm;FAN=['FF-5201','FF-5202','FF-5203','FF-5204'].slice(0,PL.fan);hov=null;
+ const groups={};if(PM.length)groups['Entradas de gas']=PM.map(x=>[x[0],x[3]]);for(const i of IDS)(groups[V[i][12]]||=[]).push([i,V[i][11]]);groups['Aeroenfriadores']=FAN.map(x=>[x,'Ventiladores']);
+ $('vs').innerHTML=Object.entries(groups).map(([g,l])=>`<div><h3>${g}</h3>${l.map(([i,d])=>`<button data-i="${i}"><i></i><span>${tr(i)}<small>${tr(d)}</small></span><em></em></button>`).join('')}</div>`).join('');
+ bt=Object.fromEntries([...document.querySelectorAll('#vs button')].map(b=>[b.dataset.i,b]));
+ $('steps').innerHTML=STEPS.map((s,i)=>`<li${!i&&!PM.length?' hidden':''}><span class="i"></span><span>${s[0]}</span></li>`).join('');li=[...$('steps').children];
+ $('sh').textContent='Secuencia de '+PL.name.slice(3);cv.setAttribute('aria-label','Esquema de '+PL.name+'. Todas las válvulas están también como botones en el panel.')}
+$('vs').onclick=e=>{const b=e.target.closest('button');if(b)toggle(b.dataset.i)};
+const cur=()=>STEPS.findIndex((_,i)=>!S.done[i]);
+const stOf=i=>{let k=PM.findIndex(x=>x[0]===i);if(k>=0)return S.pm[k];k=FAN.indexOf(i);return k>=0?S.fan[k]:S.t[i]};
+function wants(i){if(S.mode!=='guia'||!S.run)return 0;const c=cur();if(c<0)return 0;const w=STEPS[c][1];return i in w&&(w[i]?!stOf(i):!!stOf(i))}
+const TX={off:'Detenido',stop:'Parando'};
+function ui(){hmi();
+$('hp').setAttribute('aria-label','Integridad: '+S.hp+' de 3');$('tm').textContent=fmt(S.time);$('vg').textContent=S.vent.toFixed(0);
+ $('ngp').textContent=S.ngp.toFixed(1)+'%';$('npt').textContent=S.npt.toFixed(1)+'%';$('sp').textContent=S.sp.toFixed(S.sp%1?1:0);{const w=S.mode==='guia'&&S.run?cur():-1;$('on').classList.toggle('hint',w===13&&S.st==='off');$('up').classList.toggle('hint',w===16&&S.sp<PL.sp)}
+ $('tcs').textContent=S.st==='start'?(S.sc<3?'Virando con arrancador':S.sc<6?'Barrido de turbina':S.sc<9?'Encendido y aceleración':'Acelerando la potencia'):S.st==='run'?`En marcha, relación ${S.r.toFixed(2)}${S.sp<PL.sp?', carga mínima':''}`:TX[S.st];
+ $('on').disabled=S.st!=='off'||!S.run;$('off').disabled=!running();
+ const c=cur();li.forEach((l,i)=>l.className=S.done[i]?'ok':i===c&&S.mode==='guia'?'now':'');li.forEach((l,i)=>l.lastElementChild.textContent=S.mode==='guia'||S.done[i]?STEPS[i][0]:'Maniobra pendiente');
+ for(const i in bt){const b=bt[i],v=i in V?S.v[i]:stOf(i),f=FAN.includes(i);b.className=(v>.98?'op':v>.02?'mv':'')+(wants(i)?' hint':'');b.lastElementChild.textContent=i==='ASV-6401'?(S.asm?'Manual':'Auto ')+(S.asm?'':(v*100).toFixed(0)+'%'):f?(v?'Marcha':'Parado'):v>.98?'Abierta':v<.02?'Cerrada':(v*100).toFixed(0)+'%'}}
+function drawLog(){$('log').replaceChildren(...S.log.map(([t,m,c])=>{const l=document.createElement('li');l.className=c;l.textContent=t+'  '+m;return l}))}
+$('on').onclick=start;$('off').onclick=()=>{if(running()){S.st='stop';log('Parada normal del TC')}};$('esd').onclick=esd;
+const load=d=>{if(!S.run||S.over)return;if(S.st!=='run')return say('La carga se ajusta con la máquina en marcha y en velocidad.');
+ if(d>0&&(S.v['PCV-5401']>.02||S.t['PCV-5401'])){snd('bad');log('Aumento de carga bloqueado: reciclo abierto','al');return say('No se puede aumentar la carga con el reciclo de planta abierto. Cerrá PCV-5401.')}
+ const o=S.sp;S.sp=clamp(S.sp+d,PL.sp-15,PL.sp+15);if(S.sp!==o){snd('click');log('Consigna de NPT a '+S.sp.toFixed(1)+'%')}ui()};
+$('up').onclick=()=>load(5);$('dn').onclick=()=>load(-5);$('rst').onclick=intro;
+/* ---------- sonido ---------- */
+let ac,nz,ng,og,os,son=0;
+$('snd').onclick=()=>{son^=1;$('snd').textContent='Sonido de alarmas: '+(son?'sí':'no');$('snd').setAttribute('aria-pressed',!!son);if(son&&!ac)try{ac=new AudioContext();const b=ac.createBuffer(1,ac.sampleRate,ac.sampleRate),d=b.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;nz=ac.createBufferSource();nz.buffer=b;nz.loop=true;ng=ac.createGain();ng.gain.value=0;nz.connect(ng).connect(ac.destination);nz.start();os=ac.createOscillator();os.type='sawtooth';og=ac.createGain();og.gain.value=0;os.connect(og).connect(ac.destination);os.start()}catch{son=0}};
+function tone(f,t,d,ty='square',g=.05){const o=ac.createOscillator(),a=ac.createGain(),w=ac.currentTime+t;o.type=ty;o.frequency.value=f;a.gain.setValueAtTime(g,w);a.gain.exponentialRampToValueAtTime(.0001,w+d);o.connect(a).connect(ac.destination);o.start(w);o.stop(w+d)}
+const SN={click:[[320,0,.06]],ok:[[660,0,.1],[880,.1,.14]],bad:[[220,0,.15],[180,.17,.2]],hit:[[90,0,.35],[60,.1,.4]],on:[[440,0,.1],[550,.12,.15]],boom:[[70,0,1.2],[45,.1,1.6],[110,0,.5]],win:[[523,0,.15],[659,.15,.15],[784,.3,.15],[1046,.45,.5]]};
+function snd(k){if(son&&ac)SN[k].forEach(a=>tone(...a))}
+/* ---------- gráfica 16 bits ---------- */
+/* ---------- HMI ISA-101 ---------- */
+const W=640,HH=360,cv=$('cv'),cx=cv.getContext('2d');
+const C={bg:'#d6d6d6',pipe:'#7a7a7a',empty:'#b3b3b3',eq:'#c4c4c4',edge:'#3a3a3a',txt:'#2a2a2a',val:'#000',open:'#8c8c8c',shut:'#ffffff',run:'#6e6e6e',p1:'#d60000',p2:'#ff9a00',p3:'#ffe000',guide:'#1f5fbf'};
+const FT='"Roboto Condensed",Arial,sans-serif';let fz=7.5,blink=0;
+const bl=()=>Math.floor(clk*2)%2===0;
+function ln(pts,w,c,dash){cx.beginPath();cx.moveTo(pts[0][0],pts[0][1]);for(const p of pts.slice(1))cx.lineTo(p[0],p[1]);cx.lineWidth=w;cx.strokeStyle=c;cx.lineJoin='miter';cx.lineCap='square';cx.setLineDash(dash||[]);cx.stroke();cx.setLineDash([])}
+function pipe(nd,pts,w=6){const j=ix[nd],hot=(S.dz[nd]||0)>.02,P=S.P[j];w=w>=7?2.6:w>=5?1.9:1.4;let c=P>1?C.pipe:C.empty;if(hot)c=bl()?C.p1:C.pipe;ln(pts,hot?w+1:w,c)}
+function txt(s,x,y,o={}){cx.font=`${o.b?700:400} ${fz*(o.s||1)}px ${FT}`;cx.textAlign=o.a||'center';cx.textBaseline='middle';const w=cx.measureText(s).width,h=fz*(o.s||1)*1.15,X=o.a==='left'?x-1.5:o.a==='right'?x-w-1.5:x-w/2-1.5;
+ if(o.bg){cx.fillStyle=o.bg;cx.fillRect(X,y-h/2,w+3,h);if(o.bd){cx.strokeStyle=o.bd;cx.lineWidth=.5;cx.strokeRect(X,y-h/2,w+3,h)}}cx.fillStyle=o.c||C.txt;cx.fillText(s,x,y+.3);return w}
+function valve(i){const d=V[i],x=d[6],y=d[7],o=S.v[i],b=d[4]||i==='V-12001'?5.2:4.2,v=d[8];
+ cx.save();cx.translate(x,y);if(v)cx.rotate(Math.PI/2);
+ const tri=(s,f)=>{cx.beginPath();cx.moveTo(0,0);cx.lineTo(s*b,-b*.72);cx.lineTo(s*b,b*.72);cx.closePath();cx.fillStyle=f;cx.fill();cx.lineWidth=.7;cx.strokeStyle=C.edge;cx.stroke()};
+ const f=o>.98?C.open:o<.02?C.shut:null;tri(-1,f||C.open);tri(1,f||C.shut);
+ if(i==='ASV-6401'||i==='PCV-5401'){cx.beginPath();cx.moveTo(0,0);cx.lineTo(0,-b*1.3);cx.stroke();cx.beginPath();cx.arc(0,-b*1.3,b*.7,Math.PI,0);cx.closePath();cx.fillStyle=f||C.open;cx.fill();cx.stroke();if(i==='ASV-6401'&&S.asm){cx.fillStyle=C.txt}}
+ cx.restore();
+ if(wants(i)){cx.setLineDash([2,1.5]);cx.strokeStyle=C.guide;cx.lineWidth=1.1;cx.strokeRect(x-b-3,y-b-3,2*b+6,2*b+6);cx.setLineDash([])}
+ if(hov===i){cx.strokeStyle='#000';cx.lineWidth=.8;cx.strokeRect(x-b-4,y-b-4,2*b+8,2*b+8)}}
+function box(x,y,w,h,f,s=C.edge,lw=.8){cx.fillStyle=f;cx.fillRect(x,y,w,h);cx.strokeStyle=s;cx.lineWidth=lw;cx.strokeRect(x,y,w,h)}
+function vessel(x,y,nd,tag,k){const hot=S.dz[nd]>.02;cx.beginPath();cx.roundRect(x,y-10,57,20,10);cx.fillStyle=C.eq;cx.fill();cx.lineWidth=hot?1.6:.8;cx.strokeStyle=hot&&bl()?C.p1:C.edge;cx.stroke();ln([[x+40,y-9],[x+40,y+9]],.5,C.edge);txt(tag,x+22,y,{b:1})}
+function fan(x,y,k){const on=S.fan[k];box(x,y,76,18,'#cfcfcf');for(const a of[16,60]){cx.beginPath();cx.arc(x+a,y+9,6.2,0,7);cx.fillStyle=on?C.run:C.shut;cx.fill();cx.lineWidth=.7;cx.strokeStyle=C.edge;cx.stroke();
+ const t=on?S.fp[k]*.2:0;for(let n=0;n<2;n++){const z=t+n*Math.PI/2;ln([[x+a-Math.cos(z)*5,y+9-Math.sin(z)*5],[x+a+Math.cos(z)*5,y+9+Math.sin(z)*5]],.7,on?'#fff':C.edge)}}
+ txt(FAN[k].slice(3),x+38,y+9,{s:.95,b:1})}
+function tc(){const run=S.npt>1||S.ngp>1,sg=S.surge>0;
+ ln([[367,48],[367,62]],1.4,C.pipe);box(343,62,48,17,run?C.run:C.shut,sg&&bl()?C.p1:C.edge,sg?1.6:.8);txt('TURBINA',367,70.5,{c:run?'#fff':C.txt,s:.85,b:1});ln([[367,79],[367,92]],1.2,C.edge);
+ cx.beginPath();cx.moveTo(345,94);cx.lineTo(389,98);cx.lineTo(389,110);cx.lineTo(345,114);cx.closePath();cx.fillStyle=run?C.run:C.shut;cx.fill();cx.lineWidth=sg?1.6:.8;cx.strokeStyle=sg&&bl()?C.p1:C.edge;cx.stroke();
+ txt('TC-6001',367,104,{c:run?'#fff':C.txt,s:.9,b:1});txt(`NGP ${S.ngp.toFixed(1)}%   NPT ${S.npt.toFixed(1)}%`,367,42,{c:C.val,s:.95,b:1});if(S.npt>15)txt('r '+S.r.toFixed(2),366,128,{c:C.val,b:1})}
+function check(x,y,left){cx.save();cx.translate(x,y);if(left)cx.scale(-1,1);cx.beginPath();cx.moveTo(-4,-3.5);cx.lineTo(3,0);cx.lineTo(-4,3.5);cx.closePath();cx.fillStyle=C.shut;cx.fill();cx.lineWidth=.7;cx.strokeStyle=C.edge;cx.stroke();ln([[3.5,-4],[3.5,4]],.9,C.edge);cx.restore()}
+function vent(i){const x=V[i][6],y=i==='VT-SUC'?50:50;ln([[x-3,y+4],[x,y],[x+3,y+4]],.9,C.edge);if(S.v[i]>.03)txt('VENTEO '+(S.v[i]*100).toFixed(0)+'%',x+(i==='VT-DES'?-5:5),y-5,{a:i==='VT-DES'?'right':'left',c:C.val,b:1,s:.9})}
+function ro(x,y,nd,t,al='left'){const j=ix[nd],P=S.P[j],hot=S.dz[nd]>.02,tt=S.T[j]+(S.dz[nd]||0)*190;
+ txt(P.toFixed(1)+' kg/cm²',x,y,{a:al,c:hot?'#fff':C.val,b:1,bg:hot?C.p1:'#e9e9e9',bd:'#8a8a8a'});if(t){const hi=tt>50;txt(tt.toFixed(1)+' °C',x,y+9.5,{a:al,c:hot?'#fff':C.val,b:1,bg:hot?C.p1:hi?C.p2:'#e9e9e9',bd:'#8a8a8a'})}}
+function aind(x,y,pr,un){const s=4.6,c=[0,C.p1,C.p2,C.p3][pr],f=un&&!bl()?'#fff':c;cx.beginPath();if(pr===1)cx.rect(x-s,y-s,2*s,2*s);else if(pr===2){cx.moveTo(x,y-s*1.2);cx.lineTo(x+s*1.2,y+s);cx.lineTo(x-s*1.2,y+s);cx.closePath()}else{cx.moveTo(x-s*1.2,y-s);cx.lineTo(x+s*1.2,y-s);cx.lineTo(x,y+s*1.2);cx.closePath()}
+ cx.fillStyle=f;cx.fill();cx.strokeStyle='#000';cx.lineWidth=.7;cx.stroke();txt(String(pr),x,y+(pr===3?-1.2:pr===2?1.2:0),{c:'#000',b:1,s:.85})}
+function draw(){
+ const w=cv.width,h=cv.height,sc=w/W;cx.setTransform(1,0,0,1,0,0);cx.fillStyle=C.bg;cx.fillRect(0,0,w,h);cx.setTransform(sc,0,0,sc,0,0);
+ fz=Math.max(7.2,12/(cv.clientWidth/W||1));
+ // tronco y entradas
+ PM.forEach((x,i)=>{pipe('IN',[[-4,x[4]],[78,x[4]]],4)});if(PM.length)pipe('IN',[[78,250],[78,318]],6);
+ pipe('IN',[[PM.length?78:-6,318],[290,318]],8);pipe('OUT',[[290,318],[646,318]],8);
+ pipe('A',[[118,262],[144,262],[144,284]],4);pipe('IN',[[118,306],[144,306],[144,284]],4);pipe('IN',[[118,314],[118,284]],7);
+ pipe('D',[[612,222],[370,222]],5);pipe('A',[[370,222],[118,222]],5);
+ pipe('A',[[128,104],[128,86],[141,86]],4);pipe('F1',[[141,86],[154,86],[154,104]],4);pipe('A',[[128,166],[128,148],[141,148]],4);pipe('F2',[[141,148],[154,148],[154,166]],4);
+ pipe('A',[[118,104],[118,54]],5);pipe('A',[[118,284],[118,104],[141,104]],7);pipe('A',[[118,166],[141,166]],7);
+ pipe('F1',[[141,104],[234,104]],7);pipe('F2',[[141,166],[234,166]],7);
+ pipe('B',[[234,166],[252,166],[252,104]],7);pipe('B',[[268,104],[268,54]],5);pipe('B',[[268,104],[268,184],[366,184]],4);pipe('B',[[284,104],[284,122],[300,122]],4);pipe('TS',[[300,122],[316,122],[316,104]],4);
+ pipe('B',[[234,104],[300,104]],7);pipe('D',[[366,184],[456,184],[456,104]],4);
+ pipe('TD',[[404,104],[404,152],[366,152]],4);pipe('TS',[[366,152],[326,152],[326,104]],4);
+ pipe('TS',[[300,104],[345,104]],7);pipe('TD',[[418,104],[418,54]],5);pipe('TD',[[389,104],[437,104]],7);
+ const yb=FAN.length===4?184:164;pipe('D',[[437,104],[474,104],[474,yb]],7);FAN.forEach((_,k)=>pipe('D',[[474,fy(k)],[590,fy(k)]],4));pipe('D',[[590,yb],[590,104],[612,104]],7);
+ pipe('D',[[612,104],[612,54]],5);pipe('D',[[612,104],[612,250],[470,250],[470,284]],7);
+ pipe('D',[[470,262],[444,262],[444,284]],4);pipe('OUT',[[444,284],[444,306],[470,306]],4);pipe('OUT',[[470,284],[470,314]],7);
+ // equipos
+ vessel(164,104,'F1',tr('FS-5101'),0);vessel(164,166,'F2',tr('FS-5102'),1);FAN.forEach((_,k)=>fan(490,fy(k)-9,k));tc();check(330,184);check(540,250,1);
+ for(const i of['VT-SUC','VT-FIL','VT-TC','VT-DES'])vent(i);
+ PM.forEach((x,i)=>{box(5,x[4]-7,48,14,S.pm[i]?C.open:C.shut);txt(x[0],29,x[4],{c:S.pm[i]?'#fff':C.txt,b:1,s:.9});if(wants(x[0])){cx.setLineDash([2,1.5]);cx.strokeStyle=C.guide;cx.lineWidth=1.1;cx.strokeRect(2,x[4]-10,54,20);cx.setLineDash([])}txt((S.qi?S.qi[i]:0).toFixed(0),74,x[4]-6,{a:'right',c:C.val,b:1})});
+ box(526,311,46,14,'#e9e9e9');txt(PL.out,549,318,{b:1,s:.9});
+ for(const i of IDS)valve(i);
+ FAN.forEach((f,k)=>{if(wants(f)){cx.setLineDash([2,1.5]);cx.strokeStyle=C.guide;cx.lineWidth=1.1;cx.strokeRect(487,fy(k)-12,82,24);cx.setLineDash([])}});
+ // textos
+ for(const i of IDS){const d=V[i],al=!d[8]||!d[9]?'center':d[9]<0?'right':'left';txt(tr(i),al==='center'?d[6]+d[9]:d[6]+(d[9]<0?-9:8),d[7]+d[10],{a:al,s:.9})}
+ txt((PM.length?'Gas de entrada ':'Gas del GPM ')+(S.qin||0).toFixed(0)+' Msm³/h',4,PM.length?236:303,{a:'left',c:C.val,b:1});
+ const D=S.dpf||[0,0];[0,1].forEach(k=>{const hi=D[k]>.3;txt('ΔP '+D[k].toFixed(3)+' kg/cm²',192,(k?166:104)+16.5,{c:C.val,b:1,s:.9,bg:hi?C.p2:'#e9e9e9',bd:'#8a8a8a'})});
+ ro(84,337,'IN');ro(112,188,'A',1,'right');ro(275,146,'B',1);ro(411,124,'TD',1);ro(606,203,'D',1,'right');ro(482,337,'OUT');
+ txt((S.qd||0).toFixed(0)+' Msm³/h',562,337,{c:C.val,b:1,bg:'#e9e9e9',bd:'#8a8a8a'});txt(PL.to,634,PM.length?337:301,{a:'right'});
+ for(const k in SEC){const c=SEC[k],hot=c.n.some(n=>S.dz[n]>.02),ba=Math.min(...c.n.map(n=>S.bt[n]||0)),pr=clamp(Math.min(...c.n.map(p))/Math.max(1,p(c.src)),0,1);let t='';
+  if(hot)t='ALTA TEMPERATURA';else if(S.fl[k]>0)t='Presurizado';else if(S.ok[k])t='';else if(swept(k))t=S.v[c.v]>.02?'Barrido completo · cerrar venteo':'Presurizando '+(pr*100).toFixed(0)+'%';else if(S.v[c.v]>.03||ba>0){const q=Math.round(ba*300);t='Barrido '+Math.floor(q/60)+':'+String(q%60).padStart(2,'0')+' / 5:00'}
+  if(t)txt(t,c.x,c.y,{c:hot?'#fff':C.val,b:1,bg:hot?C.p1:'#f4f4f4',bd:'#6e6e6e'})}
+ // alarmas en el esquema
+ for(const a of AL.values())if(a.at)aind(a.at[0],a.at[1],a.pr,!a.ack);
+ if(blast){blast+=.016;const c=BX[bx];cx.beginPath();cx.arc(c[0],c[1],10+(blast-1)*60,0,7);cx.strokeStyle=C.p1;cx.lineWidth=3;cx.stroke()}
+ if(hov){const d=V[hov],s=d?`${tr(hov)} · ${tr(d[11])} · ΔP ${Math.abs(dp(hov)).toFixed(1)} kg/cm²`:hov;txt(s,320,353,{c:'#fff',bg:'#3a3a3a',s:1.05})}}
+const BX={A:[118,180],F1:[195,104],F2:[195,166],B:[256,120],TS:[350,110],TD:[400,110],D:[530,150]};
+/* ---------- alarmas ---------- */
+const AL=new Map();let alS={hp:3,esd:0,st:'off',fan:0},horn=0;
+function cond(){const o=[],dz=S.dz||{};
+ for(const k in dz)if(dz[k]>.02)o.push(['T'+k,1,'Alta temperatura en '+NAM[k]+': aire atrapado',BX[k]]);
+ if(S.surge>.3)o.push(['SRG',1,'Surge en TC-6001',[392,90]]);
+ if(S.st==='stop'&&alS.trip)o.push(['TRP',1,'Disparo de TC-6001',[392,64]]);
+ const D=S.dpf||[0,0];[0,1].forEach(k=>{if(D[k]>.3)o.push(['DP'+k,2,'Alto ΔP en '+tr(k?'FS-5102':'FS-5101'),[226,k?156:94]])});
+ if(S.T[8]>50)o.push(['TDS',2,'Alta temperatura de descarga',[620,212]]);
+ if(S.P[1]<49&&S.done&&S.done[0]&&S.run)o.push(['PLO',2,'Baja presión hacia el gasoducto',[520,337]]);
+ if(S.pmb>0)o.push(['FED',2,PM.length?'PM 1001 cerrada aguas arriba':'Baja llegada de gas del GPM',[60,PM.length?236:300]]);
+ if(running()&&fans()<PL.fmin)o.push(['FAN',3,'Aeroenfriadores insuficientes',[580,fy(0)-12]]);
+ for(const i of['VT-SUC','VT-FIL','VT-TC','VT-DES'])if(S.v[i]>.03&&S.P[ix[V[i][0]]]>20)o.push(['V'+i,3,'Venteo '+i+' abierto con presión',[V[i][6]+9,64]]);
+ if(S.asm)o.push(['ASM',3,'ASV-6401 en manual',[380,148]]);
+ return o}
+function alarms(){if(!S)return;const now=S.time,act=new Set();
+ if(running())alS.trip=0;if(S.st==='stop'&&alS.st==='run')alS.trip=1;
+ if(S.hp<alS.hp)ev('HIT'+now,1,(S.log.find(l=>l[2]==='bad')||['','Daño en planta'])[1]);if(S.esds>alS.esd)ev('ESD'+now,1,'Parada de emergencia activada');
+ alS.hp=S.hp;alS.esd=S.esds;alS.st=S.st==='start'?'run':S.st;
+ for(const[id,pr,t,at]of cond()){act.add(id);const a=AL.get(id);if(a){a.act=1}else{AL.set(id,{id,pr,t:tr(t),at,act:1,ack:0,ts:fmt(now)});if(son&&ac)tone(pr===1?880:660,0,.25,'square',.04)}}
+ for(const a of AL.values()){if(!act.has(a.id)&&!a.ev)a.act=0;if(!a.act&&a.ack)AL.delete(a.id)}}
+function ev(id,pr,t){AL.set(id,{id,pr,t:tr(t),act:0,ack:0,ev:1,ts:fmt(S.time)});if(son&&ac)tone(880,0,.3,'square',.04)}
+$('ack').onclick=()=>{for(const a of AL.values())a.ack=1;for(const a of[...AL.values()])if(!a.act)AL.delete(a.id);drawAl()};
+function drawAl(){const l=[...AL.values()].sort((a,b)=>a.pr-b.pr||(a.ts<b.ts?1:-1)),u=l.filter(a=>!a.ack).length;
+ if(!l.length){$('al').innerHTML='<span class="none">Sin alarmas activas</span>'}else $('al').replaceChildren(...l.slice(0,5).map(a=>{const e=document.createElement('li');e.className='p'+a.pr+(a.ack?'':' un')+(!a.ack&&!bl()?' bl':'')+(a.act?'':' rtn');
+  const k=document.createElement('span');k.className='k';k.textContent=a.pr;const ts=document.createElement('span');ts.textContent=a.ts;const t=document.createElement('span');t.textContent=a.t+(a.act?'':' · normalizada');e.append(k,ts,t);return e}));
+ $('alc').textContent=l.length?`${l.length} alarma${l.length>1?'s':''}${u?`, ${u} sin reconocer`:''}${l.length>5?` · se muestran 5`:''}`:'';$('ack').disabled=!u}
+/* ---------- mensajes e indicadores ---------- */
+const ANS=[['P succión','kg/cm²',()=>p('A'),()=>[0,90,PL.p0-8,PL.p0+8,40,0]],['P descarga','kg/cm²',()=>p('D'),()=>[0,100,PL.p0,PL.pahh-6,0,PL.pahh-4]],['T descarga','°C',()=>S.T[8],()=>[0,80,10,45,0,50]],['NPT','%',()=>S.npt,()=>[0,100,PL.sp-16,PL.sp+16,0,0]],['Caudal salida','Msm³/h',()=>S.qd||0,()=>[0,800,PL.q*.85,PL.q*1.1,0,0]]];
+$('an').innerHTML=ANS.map((a,i)=>`<div><span>${a[0]}</span><span class="t"><span class="n" id="n${i}"></span><span class="pt" id="p${i}"></span></span><output id="o${i}"></output></div>`).join('');
+function hmi(){
+ $('hp').innerHTML='<i></i>'.repeat(S.hp)+'<i class="x"></i>'.repeat(3-S.hp);
+ ANS.forEach((a,i)=>{const[lo,hi,n0,n1,al,ah]=a[3](),v=a[2](),f=x=>clamp((x-lo)/(hi-lo),0,1)*100;$('n'+i).style.left=f(n0)+'%';$('n'+i).style.width=(f(n1)-f(n0))+'%';$('p'+i).style.left=f(v)+'%';$('p'+i).className='pt'+((ah&&v>ah)||(al&&v<al&&S.run&&S.done&&S.done[0])?' a2':'');$('o'+i).textContent=v.toFixed(i===4?0:1)+' '+a[1]});
+ const c=cur();let m=S.mt>0?S.msg:S.mode==='guia'&&S.run&&c>=0?tr(STEPS[c][3]):S.won&&S.free?`Planta en servicio. Fallas superadas: ${S.evn}.`:'',w=0;
+ if(S.run&&Object.values(S.dz).some(x=>x>.02)){m='Alta temperatura en la cañería: hay aire atrapado bajo presión. Cerrá el ingreso y abrí el venteo, o activá la ESD.';w=1}
+ if(!S.mt||S.mt<=0){if(S.run&&S.hold>0&&!S.won)m=`Planta en carga. Mantenela estable ${Math.ceil(8-S.hold)} segundos.`}
+ $('msg').textContent=S.run?(S.mode==='guia'||w||S.mt>0?m:''):'';$('msg').className=w?'w':'';$('sub').textContent=PL.name+' · Simulador de operación · Gestión Operativa';
+ alarms();drawAl()}
+
+const size=()=>{const r=cv.getBoundingClientRect(),d=Math.min(2,devicePixelRatio||1);cv.width=Math.max(640,Math.round(r.width*d));cv.height=Math.round(cv.width*9/16)};const ob=new ResizeObserver(size);ob.observe(cv);size();
+function hit(e){const r=cv.getBoundingClientRect(),x=(e.clientX-r.left)/r.width*W,y=(e.clientY-r.top)/r.height*HH;let b=null,m=15;for(const i of IDS){const t=Math.hypot(x-V[i][6],y-V[i][7]);if(t<m){m=t;b=i}}if(!b){PM.forEach(k=>{if(x<74&&Math.abs(y-k[4])<12)b=k[0]});FAN.forEach((f,k)=>{if(x>488&&x<568&&Math.abs(y-fy(k))<11)b=f})}return b}
+cv.onclick=e=>{const i=hit(e);if(i)toggle(i)};cv.onpointermove=e=>{if(e.pointerType==='mouse'){hov=hit(e);cv.style.cursor=hov?'pointer':'default'}};cv.onpointerleave=()=>hov=null;
+let last=0,acc=0,un=0;
+function frame(t){const dt=Math.min(.1,(t-last)/1000||0);last=t;clk+=dt;if(S.run&&!S.over){acc+=dt;while(acc>=1/60&&!S.over&&S.run){step(1/60);acc-=1/60}}draw();if(t-un>180){un=t;ui();if(son&&ac){const v=['VT-SUC','VT-FIL','VT-TC','VT-DES'].reduce((a,i)=>a+(S.run&&S.v[i]>.03?S.q[i]||0:0),0);ng.gain.setTargetAtTime(Math.min(.07,v/7000),ac.currentTime,.1);og.gain.setTargetAtTime(S.run&&S.ngp>2?.012:0,ac.currentTime,.1);os.frequency.setTargetAtTime(50+S.ngp*3,ac.currentTime,.1)}else if(ac){ng.gain.value=0;og.gain.value=0}}requestAnimationFrame(frame)}
+const boot=d=>{setPlant(d?.S?.pl==='sal'?'sal':'tra');if(d&&d.S&&d.S.run&&d.S.pl){S=d.S;$('ov').hidden=true;drawLog()}else intro();requestAnimationFrame(frame)};
+const hot=self.claude?.hot;try{hot?.snapshot?.(()=>({S}))}catch{}
+hot?.ready?hot.ready(boot):boot(hot?.data);
+self.__t={setPlant,get S(){return S},step,toggle,start,begin,esd,p};
+}
+</script>
+</body>
+</html>
